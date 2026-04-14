@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 解析参考材料文件，提取文本内容。
-支持格式：.docx, .pptx, .txt, .md
+支持格式：.docx, .pptx, .pdf, .txt, .md
 输出：按来源文件分段标注的结构化文本。
 
 如果内容过长，将写入临时文件并输出文件路径。
@@ -89,12 +89,32 @@ def parse_text(file_path):
     raise ValueError(f'无法以支持的编码格式读取文件: {file_path}')
 
 
+def parse_pdf(file_path):
+    """解析 PDF 文件，按页提取文本内容。"""
+    import fitz  # PyMuPDF
+    doc = fitz.open(file_path)
+    pages_content = []
+
+    for page_idx in range(len(doc)):
+        page = doc[page_idx]
+        text = page.get_text().strip()
+        if text:
+            pages_content.append({
+                'page_number': page_idx + 1,
+                'content': text
+            })
+
+    doc.close()
+    return {'pages': pages_content}
+
+
 def parse_file(file_path):
     """根据文件扩展名选择合适的解析方式。"""
     ext = Path(file_path).suffix.lower()
     parsers = {
         '.docx': parse_docx,
         '.pptx': parse_pptx,
+        '.pdf': parse_pdf,
         '.txt': parse_text,
         '.md': parse_text,
         '.text': parse_text,
@@ -140,6 +160,13 @@ def format_output(file_path, parsed_content):
                     lines.append(' | '.join(row))
                 lines.append('')
 
+    elif 'pages' in parsed_content:
+        # pdf 格式
+        for page in parsed_content['pages']:
+            lines.append(f'--- 第 {page["page_number"]} 页 ---')
+            lines.append(page['content'])
+            lines.append('')
+
     elif 'slides' in parsed_content:
         # pptx 格式
         for slide in parsed_content['slides']:
@@ -160,7 +187,7 @@ def format_output(file_path, parsed_content):
 
 def scan_directory(dir_path):
     """扫描目录，返回所有支持格式的文件路径。"""
-    supported_exts = {'.docx', '.pptx', '.txt', '.md', '.text'}
+    supported_exts = {'.docx', '.pptx', '.pdf', '.txt', '.md', '.text'}
     files = []
     for root, dirs, filenames in os.walk(dir_path):
         # 跳过隐藏目录
